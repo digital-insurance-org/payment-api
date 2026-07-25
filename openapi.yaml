@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: Payment API
+  version: 1.0.0
+  description: >-
+    Payment orchestration service for the Digital Insurance platform. Creates and
+    refunds premium charges and attaches customer payment methods through the
+    external Stripe API. This is a leaf service with no internal downstream
+    dependencies.
+servers:
+  - url: https://payment.digitalinsurance.dev
+    description: Production
+paths:
+  /v1/payments/charge:
+    post:
+      operationId: createCharge
+      summary: Create a premium charge through Stripe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+  /v1/payments/{paymentId}:
+    get:
+      operationId: getPayment
+      summary: Fetch a payment by id
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: Payment found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '404':
+          description: Payment not found
+  /v1/payments/{paymentId}/refund:
+    post:
+      operationId: refundPayment
+      summary: Refund a payment through Stripe
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      responses:
+        '200':
+          description: Payment refunded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundResponse'
+        '404':
+          description: Payment not found
+  /v1/payments/{paymentId}/receipt:
+    get:
+      operationId: getReceipt
+      summary: Get a plain templated payment receipt
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: Receipt generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '404':
+          description: Payment not found
+  /v1/payment-methods:
+    post:
+      operationId: attachPaymentMethod
+      summary: Attach a customer payment method through Stripe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentMethodRequest'
+      responses:
+        '201':
+          description: Payment method attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentMethod'
+components:
+  parameters:
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    ChargeRequest:
+      type: object
+      required:
+        - policyId
+        - customerId
+        - amountCents
+        - currency
+        - paymentMethodId
+      properties:
+        policyId:
+          type: string
+        customerId:
+          type: string
+        amountCents:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          example: usd
+        paymentMethodId:
+          type: string
+          description: Stripe PaymentMethod id (e.g. pm_...)
+          example: pm_card_visa
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+        policyId:
+          type: string
+        customerId:
+          type: string
+        status:
+          type: string
+          enum:
+            - succeeded
+            - refunded
+        amountCents:
+          type: integer
+        currency:
+          type: string
+        stripePaymentIntentId:
+          type: string
+          description: Stripe PaymentIntent id (e.g. pi_...)
+        createdAt:
+          type: string
+          format: date-time
+    RefundRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+    RefundResponse:
+      type: object
+      properties:
+        paymentId:
+          type: string
+        status:
+          type: string
+          example: refunded
+        refundedAt:
+          type: string
+          format: date-time
+    Receipt:
+      type: object
+      properties:
+        paymentId:
+          type: string
+        text:
+          type: string
+    PaymentMethodRequest:
+      type: object
+      required:
+        - email
+        - paymentMethodId
+      properties:
+        email:
+          type: string
+          format: email
+        paymentMethodId:
+          type: string
+          description: Stripe PaymentMethod id (e.g. pm_...)
+          example: pm_card_visa
+    PaymentMethod:
+      type: object
+      properties:
+        customerId:
+          type: string
+          description: Stripe Customer id (e.g. cus_...)
+        paymentMethodId:
+          type: string
+          description: Stripe PaymentMethod id (e.g. pm_...)
+        email:
+          type: string
+          format: email
+        attachedAt:
+          type: string
+          format: date-time
