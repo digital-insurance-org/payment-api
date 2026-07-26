@@ -1,0 +1,104 @@
+{
+  "info": {
+    "_postman_id": "c57e4f5e-cf89-4dbe-a806-754364be2da6",
+    "name": "Dummy Payment API",
+    "description": "Dummy payment scenarios backed by the public Swagger Petstore order API. The Petstore order fields are treated as payment fields for temporary testing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://petstore3.swagger.io/api/v3"
+    }
+  ],
+  "item": [
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "Create successful payment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('paymentId', Math.floor(Math.random() * 900000000) + 100000000);",
+                  "pm.variables.set('customerId', Math.floor(Math.random() * 900000) + 100000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returns a JSON response', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "",
+                  "const payment = pm.response.json();",
+                  "",
+                  "pm.test('Payment ID matches the request', function () {",
+                  "  pm.expect(String(payment.id)).to.eql(String(pm.variables.get('paymentId')));",
+                  "});",
+                  "",
+                  "pm.test('Payment amount is positive', function () {",
+                  "  const amountInCents = payment.tags[0].id;",
+                  "  pm.expect(amountInCents).to.be.a('number').and.above(0);",
+                  "  pm.expect(amountInCents).to.eql(1250);",
+                  "});",
+                  "",
+                  "pm.test('Payment is authorized', function () {",
+                  "  pm.expect(payment.status).to.eql('available');",
+                  "  pm.expect(payment.name).to.eql('payment-' + pm.variables.get('paymentId'));",
+                  "});",
+                  "",
+                  "pm.test('Customer ID matches the request', function () {",
+                  "  pm.expect(String(payment.category.id)).to.eql(String(pm.variables.get('customerId')));",
+                  "});",
+                  "",
+                  "pm.test('Response time is below 5 seconds', function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": {{paymentId}},\n  \"name\": \"payment-{{paymentId}}\",\n  \"category\": {\n    \"id\": {{customerId}},\n    \"name\": \"customer\"\n  },\n  \"photoUrls\": [\n    \"https://example.com/receipts/{{paymentId}}\"\n  ],\n  \"tags\": [\n    {\n      \"id\": 1250,\n      \"name\": \"amount-cents\"\n    }\n  ],\n  \"status\": \"available\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pet"
+              ]
+            },
+            "description": "Creates a Petstore pet and treats it as a dummy USD 12.50 payment. The first tag ID represents the amount in cents, the category ID represents the customer ID, and `available` represents an authorized payment."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
