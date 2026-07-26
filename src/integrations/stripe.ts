@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 // API at the base host https://api.stripe.com, and Stripe delivers asynchronous
 // events (charge succeeded, refund updated) back to our webhook endpoint.
 export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string, {
-  apiVersion: '2024-04-10',
+  apiVersion: '2026-06-30',
 });
 
 export interface CreateChargeInput {
@@ -20,6 +20,11 @@ export interface CreatePaymentMethodInput {
 
 /**
  * Create and confirm a PaymentIntent through Stripe for an insurance premium.
+ *
+ * `return_url` is required when `confirm: true` so that Stripe can redirect
+ * the customer back after a 3DS / SCA challenge (Finding 2).  The URL is
+ * read from the STRIPE_RETURN_URL environment variable so it can differ
+ * between environments (staging vs. production).
  */
 export async function createCharge(input: CreateChargeInput) {
   return stripe.paymentIntents.create({
@@ -27,6 +32,8 @@ export async function createCharge(input: CreateChargeInput) {
     currency: input.currency,
     payment_method: input.paymentMethodId,
     confirm: true,
+    return_url: process.env.STRIPE_RETURN_URL as string,
+    automatic_payment_methods: { enabled: true },
   });
 }
 
