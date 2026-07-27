@@ -27,12 +27,20 @@ export interface CreatePaymentMethodInput {
  * between environments (staging vs. production).
  */
 export async function createCharge(input: CreateChargeInput) {
+  const returnUrl = process.env.STRIPE_RETURN_URL;
+  if (!returnUrl) {
+    throw new Error(
+      'STRIPE_RETURN_URL environment variable is not set. ' +
+      'A valid return URL is required for 3DS/SCA card flows.',
+    );
+  }
+
   return stripe.paymentIntents.create({
     amount: input.amountCents,
     currency: input.currency,
     payment_method: input.paymentMethodId,
     confirm: true,
-    return_url: process.env.STRIPE_RETURN_URL as string,
+    return_url: returnUrl,
     automatic_payment_methods: { enabled: true },
   });
 }
