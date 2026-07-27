@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ChargePaymentDto } from './dto/charge-payment.dto';
 import { RefundDto } from './dto/refund.dto';
@@ -8,7 +8,7 @@ export interface Payment {
   id: string;
   policyId: string;
   customerId: string;
-  status: 'succeeded' | 'refunded';
+  status: 'succeeded' | 'pending_action' | 'failed' | 'refunded';
   amountCents: number;
   currency: string;
   stripePaymentIntentId: string;
@@ -26,11 +26,32 @@ export class PaymentsService {
       paymentMethodId: dto.paymentMethodId,
     });
 
+    // Map the Stripe PaymentIntent status to an internal status rather than
+    // blindly assuming the charge succeeded (Finding 1).
+    //
+    // - 'succeeded'       → terminal success; record as succeeded.
+    // - 'requires_action' → 3DS/SCA challenge needed; record as pending_action
+    //                       so the caller can present next_action to the user.
+    //                       The final outcome will be delivered via webhook.
+    // - anything else     → treat as failed; do not credit the policy.
+    let internalStatus: Payment['status'];
+    if (intent.status === 'succeeded') {
+      internalStatus = 'succeeded';
+    } else if (intent.status === 'requires_action') {
+      internalStatus = 'pending_action';
+    } else {
+      // Covers 'requires_payment_method', 'canceled', and any other
+      // non-terminal / failure states returned by Stripe.
+      throw new BadRequestException(
+        `Payment could not be completed. Stripe PaymentIntent status: ${intent.status}`,
+      );
+    }
+
     const payment: Payment = {
       id: randomUUID(),
       policyId: dto.policyId,
       customerId: dto.customerId,
-      status: 'succeeded',
+      status: internalStatus,
       amountCents: dto.amountCents,
       currency: dto.currency,
       stripePaymentIntentId: intent.id,
