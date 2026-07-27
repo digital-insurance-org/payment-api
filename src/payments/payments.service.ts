@@ -8,11 +8,14 @@ export interface Payment {
   id: string;
   policyId: string;
   customerId: string;
-  status: 'succeeded' | 'refunded';
+  status: 'succeeded' | 'requires_action' | 'refunded';
   amountCents: number;
   currency: string;
   stripePaymentIntentId: string;
   createdAt: string;
+  // Present only when status === 'requires_action'; client must redirect here
+  // to complete 3DS/SCA authentication before the payment is confirmed.
+  redirectUrl?: string;
 }
 
 @Injectable()
@@ -20,21 +23,26 @@ export class PaymentsService {
   private readonly store = new Map<string, Payment>();
 
   async charge(dto: ChargePaymentDto): Promise<Payment> {
-    const intent = await createCharge({
+    const result = await createCharge({
       amountCents: dto.amountCents,
       currency: dto.currency,
       paymentMethodId: dto.paymentMethodId,
     });
 
+    // Finding 3: honour the discriminated result from createCharge instead of
+    // blindly recording every intent as 'succeeded'.  When 3DS is required the
+    // payment is stored as 'requires_action' and the redirect URL is surfaced
+    // to the caller so the client can complete authentication.
     const payment: Payment = {
       id: randomUUID(),
       policyId: dto.policyId,
       customerId: dto.customerId,
-      status: 'succeeded',
+      status: result.status,
       amountCents: dto.amountCents,
       currency: dto.currency,
-      stripePaymentIntentId: intent.id,
+      stripePaymentIntentId: result.intent.id,
       createdAt: new Date().toISOString(),
+      ...(result.status === 'requires_action' ? { redirectUrl: result.redirectUrl } : {}),
     };
 
     this.store.set(payment.id, payment);
